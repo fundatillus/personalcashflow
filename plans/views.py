@@ -1,17 +1,33 @@
 from django.contrib import messages
 from django.db import transaction
+from django.db.models import Case, Value, When
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse, reverse_lazy
 from django.views.decorators.http import require_POST
-from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
+from django.views.generic import (
+    CreateView,
+    DeleteView,
+    DetailView,
+    ListView,
+    TemplateView,
+    UpdateView,
+)
 
 from engine.formulas import FormulaError
 
-from . import services
+from . import services, sorting
 from .calculator import calculate
-from .forms import BracketFormSet, ExpenseForm, IncomeForm, PlanForm, TaxForm
-from .models import Expense, Income, Plan, Tax
+from .forms import (
+    BracketFormSet,
+    ExpenseForm,
+    ExpenseFormSet,
+    IncomeForm,
+    PlanForm,
+    TaxForm,
+    save_expenses,
+)
+from .models import Category, Expense, Income, Plan, Tax
 
 
 def result_or_error(plan):
@@ -37,7 +53,11 @@ class PlanList(OwnedPlanMixin, ListView):
 
 class PlanDetail(OwnedPlanMixin, DetailView):
     def get_context_data(self, **kwargs):
-        return super().get_context_data(**kwargs) | result_or_error(self.object)
+        context = super().get_context_data(**kwargs) | result_or_error(self.object)
+        sort = sorting.current_sort(self.request)
+        if "result" in context:
+            sorting.sort_result(context["result"], sort)
+        return context | {"headers": sorting.headers(sort)}
 
 
 class PlanCreate(OwnedPlanMixin, CreateView):
@@ -126,15 +146,20 @@ class PlanItemMixin:
             context |= result_or_error(self.plan)
         return super().get_context_data(**kwargs) | context
 
-    def commit(self, form, change):
-        """Make a change only if the whole plan can still be calculated afterwards."""
+    def try_change(self, change) -> str:
+        """Make a change only if the whole plan still calculates; return any problem."""
         try:
             with transaction.atomic():
                 change()
                 calculate(self.plan)
                 self.plan.touch()
         except FormulaError as error:
-            form.add_error(None, f"This change would break a formula. {error}")
+            return f"This change would break a formula. {error}"
+        return ""
+
+    def commit(self, form, change):
+        if problem := self.try_change(change):
+            form.add_error(None, problem)
             return self.render_to_response(self.get_context_data(form=form))
         return redirect(self.get_success_url())
 
@@ -168,8 +193,7 @@ class TaxEditMixin:
         return BracketFormSet(data, instance=instance)
 
     def get_context_data(self, **kwargs):
-        if "brackets" not in kwargs:
-            kwargs["brackets"] = getattr(self, "brackets", None) or self.get_brackets(self.object)
+        kwargs["brackets"] = getattr(self, "brackets", None) or self.get_brackets(self.object)
         return super().get_context_data(**kwargs)
 
     def form_valid(self, form):
@@ -221,3 +245,38 @@ class ExpenseUpdate(ItemUpdate):
 
 class ExpenseDelete(ItemDelete):
     model = Expense
+
+
+class ExpenseBulk(PlanItemMixin, TemplateView):
+    """Add, edit and remove many expenses in one all-or-nothing save."""
+
+    model = Expense
+    template_name = "plans/expense_bulk.html"
+
+    def get_formset(self, data=None):
+        order = Case(*(When(category=c, then=Value(i)) for i, c in enumerate(Category)))
+        category = self.request.GET.get("category", "")
+        return ExpenseFormSet(
+            data,
+            queryset=self.get_queryset().order_by(order, "pk"),
+            form_kwargs={
+                "plan": self.plan,
+                "category": category if category in Category else "",
+            },
+        )
+
+    def get_context_data(self, **kwargs):
+        kwargs.setdefault("formset", self.get_formset())
+        return super().get_context_data(**kwargs)
+
+    def post(self, request, *args, **kwargs):
+        formset = self.get_formset(request.POST)
+        problem = ""
+        if formset.is_valid():
+            problem = self.try_change(lambda: save_expenses(formset, self.plan))
+            if not problem:
+                messages.success(request, "Expenses saved.")
+                if "more" in request.POST:
+                    return redirect(request.get_full_path())
+                return redirect(f"{self.get_success_url()}#expenses")
+        return self.render_to_response(self.get_context_data(formset=formset, problem=problem))

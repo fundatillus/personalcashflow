@@ -3,12 +3,13 @@ import re
 
 from django import forms
 from django.core.exceptions import ValidationError
-from django.forms import inlineformset_factory
+from django.forms import inlineformset_factory, modelformset_factory
 
 from engine.formulas import Formula, FormulaError
 from engine.taxes import Bracket, TaxSchedule
 
-from .models import Expense, Income, Plan, Tax, TaxBracket
+from .models import Category, Expense, Income, Plan, Tax, TaxBracket
+from .services import SETTINGS
 
 RESERVED = {"income", "min", "max"}
 
@@ -26,7 +27,14 @@ def make_key(name: str, taken: set[str]) -> str:
 class PlanForm(forms.ModelForm):
     class Meta:
         model = Plan
-        fields = ["name", "year", "needs_percent", "wants_percent", "savings_percent", "basis"]
+        fields = ["name", "year", *SETTINGS]
+
+    def clean(self):
+        data = super().clean()
+        labels = [data.get(f"{c}_label", "").casefold() for c in Category]
+        if all(labels) and len(set(labels)) < len(labels):
+            raise ValidationError("Give each category a different name.")
+        return data
 
 
 class PlanItemForm(forms.ModelForm):
@@ -50,7 +58,7 @@ class PlanItemForm(forms.ModelForm):
 class TaxForm(PlanItemForm):
     class Meta:
         model = Tax
-        fields = ["name", "standard_deduction", "key"]
+        fields = ["name", "standard_deduction", "apply_deduction", "key"]
 
 
 class IncomeForm(PlanItemForm):
@@ -69,6 +77,13 @@ class ExpenseForm(PlanItemForm):
         model = Expense
         fields = ["name", "category", "amount", "frequency", "formula", "tax_method", "key"]
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["category"].choices = [
+            ("", "---------"),
+            *self.instance.plan.category_choices(),
+        ]
+
     def clean_formula(self):
         text = self.cleaned_data["formula"]
         if text:
@@ -77,6 +92,41 @@ class ExpenseForm(PlanItemForm):
             except FormulaError as error:
                 raise ValidationError(str(error)) from None
         return text
+
+
+class ExpenseRowForm(ExpenseForm):
+    """One line of the page that edits many expenses at once."""
+
+    class Meta(ExpenseForm.Meta):
+        fields = ["name", "category", "amount", "frequency", "formula"]
+
+    def __init__(self, *args, plan, category="", **kwargs):
+        if kwargs.get("instance") is None:
+            kwargs["instance"] = Expense(plan=plan, category=category)
+        super().__init__(*args, **kwargs)
+        for field in self.fields.values():
+            field.widget.attrs["aria-label"] = field.label
+
+    def has_changed(self):
+        # A new row with only its dropdowns set is still a blank row.
+        if self.empty_permitted:
+            return bool({"name", "amount", "formula"} & set(self.changed_data))
+        return super().has_changed()
+
+
+ExpenseFormSet = modelformset_factory(Expense, form=ExpenseRowForm, extra=5, can_delete=True)
+
+
+def save_expenses(formset, plan: Plan) -> None:
+    changed = formset.save(commit=False)
+    for expense in formset.deleted_objects:
+        expense.delete()
+    taken = set(plan.expenses.values_list("key", flat=True))
+    for expense in changed:
+        if not expense.key:
+            expense.key = make_key(expense.name, taken)
+            taken.add(expense.key)
+        expense.save()
 
 
 class BaseBracketFormSet(forms.BaseInlineFormSet):

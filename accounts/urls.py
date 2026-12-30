@@ -1,10 +1,15 @@
 from django.contrib.auth import views as auth
 from django.urls import path, reverse_lazy
 
+from .forms import LoginForm
 from .views import SignUpView
 
 urlpatterns = [
-    path("login/", auth.LoginView.as_view(redirect_authenticated_user=True), name="login"),
+    path(
+        "login/",
+        auth.LoginView.as_view(authentication_form=LoginForm, redirect_authenticated_user=True),
+        name="login",
+    ),
     path("logout/", auth.LogoutView.as_view(), name="logout"),
     path(
         "password/",

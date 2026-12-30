@@ -1,0 +1,1 @@
+<th{% if num %} class="num"{% endif %}{% if column.state %} aria-sort="{{ column.state }}"{% endif %}><a class="sort" href="{{ column.query }}#{{ anchor }}">{{ label }}<span aria-hidden="true"{% if not column.state %} class="idle"{% endif %}>{% if column.state == "ascending" %} ↑{% elif column.state == "descending" %} ↓{% else %} ↕{% endif %}</span></a></th>

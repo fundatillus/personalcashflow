@@ -6,8 +6,10 @@ A private, self-hosted planner for income, estimated taxes and expenses.
 
 - Tracks income from several sources and applies only the taxes you pick to each one.
 - Works from tax brackets and deductions **you** enter. No rates are built in.
-- Measures expenses against a 50/30/20 split, which you can change for each plan.
+- Can leave out the standard deduction, if you prefer to set aside extra.
+- Measures expenses against a 50/30/20 split. Each plan can change the percentages and names.
 - Lets an expense be a formula based on income, taxes or other expenses.
+- Edits many expenses on one page, and sorts any table by name or amount.
 - Simulates changes next to the saved plan before you apply them.
 - Copies a plan to the next year, so old years keep their own rates.
 - Shows how much to set aside for taxes each month and quarter.
@@ -54,10 +56,38 @@ closes; set `PCF_ALLOW_SIGNUP=1` to let more people register.
 ### Docker
 
 ```sh
-docker compose up --build
+docker compose up --build -d
 ```
 
-This serves the app on this machine only and keeps data in a Docker volume.
+This builds the app from this folder and serves it at http://127.0.0.1:8000, on this
+machine only. Data is kept in a Docker volume, separate from `./data`.
+
+| Task | Command |
+|---|---|
+| Stop | `docker compose down` |
+| Start again | `docker compose up -d` |
+| Update after changing the code | `docker compose up --build -d` |
+| See what it is doing | `docker compose logs -f` |
+
+If port 8000 is already in use, put `PCF_PORT=8001` (or any free port) in a file named `.env`
+next to `compose.yaml`, then start the app again and use that port in the address.
+
+**Never add `-v` to `docker compose down`:** that deletes your data.
+
+To replace the data in Docker with the data in `./data`, stop both copies of the app, then:
+
+```sh
+docker compose run --rm -v "$PWD/data:/from:ro" app \
+  sh -c 'cp /from/db.sqlite3 /from/secret_key /data/'
+```
+
+To save a backup to the current folder:
+
+```sh
+docker compose stop
+docker compose cp app:/data/db.sqlite3 ./backup.sqlite3
+docker compose start
+```
 
 ## Privacy
 
@@ -79,15 +109,32 @@ This serves the app on this machine only and keeps data in a Docker volume.
 | `PCF_SECRET_KEY` | generated | Overrides the generated key |
 | `PCF_DEBUG` | off | Development only |
 
-Login attempts are not rate-limited yet, so do not expose this to the internet.
+After 10 failed logins for a username, that username is locked for up to 15 minutes.
+
+The app is designed for your own computer or a trusted network. If you make it reachable from
+elsewhere, put it behind a proxy that provides HTTPS, set `PCF_HTTPS=1`, and create your
+account before opening it up.
 
 ## Development
 
 ```sh
-uv run python manage.py test
 uv run ruff check . && uv run ruff format --check .
+uv run coverage run manage.py test && uv run coverage report
 ```
+
+Coverage must stay at 100%. GitHub Actions runs the same checks on every push to `dev` and
+every pull request into `main`. See [AGENTS.md](AGENTS.md) for the project's rules.
 
 ## License
 
-[AGPL-3.0-or-later](LICENSE)
+Copyright (C) 2026 Adam Clements
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. See [LICENSE](LICENSE) for the full text.
+
+## AI Attribution
+
+This project was built with AI assistance. Development tools used include:
+
+- Claude
+
+Human review was applied to all generated code before merging.

@@ -32,7 +32,7 @@
 </dl>
 <p class="note">All amounts are monthly unless marked otherwise.</p>
 
-<h2>Needs, wants and savings</h2>
+<h2>Spending split</h2>
 <div class="scroll"><table>
   <thead><tr><th>Category</th><th class="num">Target</th><th class="num">Planned</th><th class="num">Remaining</th></tr></thead>
   <tbody>
@@ -49,9 +49,9 @@
     {% include "plans/includes/amount.html" with value=result.left_over %}</tr></tfoot>
 </table></div>
 
-<h2>Income</h2>
+<h2 id="income">Income</h2>
 <div class="scroll"><table>
-  <thead><tr><th>Source</th><th>Taxes</th><th class="num">Before taxes</th><th class="num">Tax</th><th class="num">After taxes</th></tr></thead>
+  <thead><tr>{% include "plans/includes/sort_header.html" with column=headers.income.name label="Source" anchor="income" %}<th>Taxes</th>{% include "plans/includes/sort_header.html" with column=headers.income.gross label="Before taxes" anchor="income" num=True %}{% include "plans/includes/sort_header.html" with column=headers.income.tax label="Tax" anchor="income" num=True %}{% include "plans/includes/sort_header.html" with column=headers.income.net label="After taxes" anchor="income" num=True %}</tr></thead>
   <tbody>
   {% for line in result.incomes %}
     <tr><th><a href="{% url 'plans:income_update' plan.pk line.income.pk %}">{{ line.income }}</a></th>
@@ -64,12 +64,12 @@
 </table></div>
 <p><a href="{% url 'plans:income_create' plan.pk %}">Add income</a></p>
 
-<h2>Taxes</h2>
+<h2 id="taxes">Taxes</h2>
 <div class="scroll"><table>
-  <thead><tr><th>Tax</th><th class="num">Income it covers (yearly)</th><th class="num">Yearly tax</th><th class="num">Monthly tax</th></tr></thead>
+  <thead><tr>{% include "plans/includes/sort_header.html" with column=headers.tax.name label="Tax" anchor="taxes" %}{% include "plans/includes/sort_header.html" with column=headers.tax.income label="Income it covers (yearly)" anchor="taxes" num=True %}{% include "plans/includes/sort_header.html" with column=headers.tax.amount label="Yearly tax" anchor="taxes" num=True %}<th class="num">Monthly tax</th></tr></thead>
   <tbody>
   {% for line in result.taxes %}
-    <tr><th><a href="{% url 'plans:tax_update' plan.pk line.tax.pk %}">{{ line.tax }}</a></th>
+    <tr><th><a href="{% url 'plans:tax_update' plan.pk line.tax.pk %}">{{ line.tax }}</a>{% if line.tax.standard_deduction and not line.tax.apply_deduction %} <span class="note">Standard deduction off</span>{% endif %}</th>
       {% include "plans/includes/amount.html" with value=line.taxed_income %}
       {% include "plans/includes/amount.html" with value=line.annual %}
       {% include "plans/includes/amount.html" with value=line.monthly %}</tr>
@@ -82,19 +82,20 @@
   ({{ result.tax_annual|money }} estimated for the year, minus {{ result.withheld_annual|money }} withheld).</p>
 {% endif %}
 
-<h2>Expenses</h2>
+<header class="title"><h2 id="expenses">Expenses</h2><a class="button" href="{% url 'plans:expense_bulk' plan.pk %}">Add or edit several</a></header>
 {% for bucket in result.buckets %}
-<h3>{{ bucket.label }}</h3>
+<h3 id="{{ bucket.key }}">{{ bucket.label }}</h3>
 <div class="scroll"><table>
+  <thead><tr>{% include "plans/includes/sort_header.html" with column=headers.expense.name label="Expense" anchor=bucket.key %}<th>Formula</th>{% include "plans/includes/sort_header.html" with column=headers.expense.amount label="Amount" anchor=bucket.key num=True %}</tr></thead>
   <tbody>
   {% for line in bucket.lines %}
     <tr><th><a href="{% url 'plans:expense_update' plan.pk line.expense.pk %}">{{ line.expense }}</a></th>
       <td>{% if line.expense.formula %}<code>{{ line.expense.formula }}</code>{% endif %}</td>
       {% include "plans/includes/amount.html" with value=line.amount %}</tr>
-  {% empty %}<tr><td>None yet.</td></tr>{% endfor %}
+  {% empty %}<tr><td colspan="3">None yet.</td></tr>{% endfor %}
   </tbody>
 </table></div>
-<p><a href="{% url 'plans:expense_create' plan.pk %}?category={{ bucket.key }}">Add to {{ bucket.label|lower }}</a></p>
+<p><a href="{% url 'plans:expense_bulk' plan.pk %}?category={{ bucket.key }}">Add to {{ bucket.label }}</a></p>
 {% endfor %}
 {% endif %}
 <p class="note">These are estimates, not tax or legal advice.</p>

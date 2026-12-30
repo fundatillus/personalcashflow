@@ -85,9 +85,8 @@ class Formula:
                 return BINARY[type(op)](self._evaluate(left, values), self._evaluate(right, values))
             case ast.UnaryOp(op=op, operand=operand):
                 return UNARY[type(op)](self._evaluate(operand, values))
-            case ast.Call(func=ast.Name(id=name), args=args):
-                return FUNCTIONS[name](*(self._evaluate(arg, values) for arg in args))
-        raise FormulaError("This formula could not be understood.")
+            case _:  # _check allows only one other thing: a call to one of FUNCTIONS
+                return FUNCTIONS[node.func.id](*(self._evaluate(arg, values) for arg in node.args))
 
 
 def _name(node: ast.AST) -> str:

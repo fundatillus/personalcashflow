@@ -48,6 +48,8 @@ class FormulaTests(TestCase):
             Formula("rent * 2").evaluate({})
         with self.assertRaisesRegex(FormulaError, "divides by zero"):
             Formula("1 / rent").evaluate({"rent": D(0)})
+        with self.assertRaisesRegex(FormulaError, "no valid result"):
+            Formula("0 / rent").evaluate({"rent": D(0)})
 
 
 class ResolveTests(TestCase):
@@ -61,6 +63,10 @@ class ResolveTests(TestCase):
             {"income.net": D(4000)},
         )
         self.assertEqual(result, {"total": D(1400), "tithe": D(400), "rent": D(1000)})
+
+    def test_name_used_twice(self):
+        with self.assertRaisesRegex(FormulaError, "used twice: rent"):
+            resolve({"rent": Formula("1")}, {"rent": D(1)})
 
     def test_circular_reference(self):
         with self.assertRaisesRegex(FormulaError, "Circular reference"):

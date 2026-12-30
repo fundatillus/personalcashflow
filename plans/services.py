@@ -4,7 +4,15 @@ from django.db import transaction
 
 from .models import Plan
 
-SETTINGS = ["needs_percent", "wants_percent", "savings_percent", "basis"]
+SETTINGS = [
+    "needs_label",
+    "needs_percent",
+    "wants_label",
+    "wants_percent",
+    "savings_label",
+    "savings_percent",
+    "basis",
+]
 
 
 class NotASimulation(ValueError):
@@ -101,8 +109,8 @@ def compare(before, after) -> list[dict]:
         row("Left over", before.left_over, after.left_over, "Totals"),
     ]
     for old, new in zip(before.buckets, after.buckets, strict=True):
-        rows.append(row(f"{old.label}: spent", old.actual, new.actual, "Split"))
-        rows.append(row(f"{old.label}: remaining", old.flex, new.flex, "Split"))
+        rows.append(row(f"{new.label}: spent", old.actual, new.actual, "Split"))
+        rows.append(row(f"{new.label}: remaining", old.flex, new.flex, "Split"))
 
     def items(result):
         found = {("Income", x.income.key): (x.income.name, x.gross) for x in result.incomes}

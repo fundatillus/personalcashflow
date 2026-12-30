@@ -1,8 +1,7 @@
 {% extends "base.html" %}
-{% load money %}
 {% block content %}
 <p><a href="{{ plan.get_absolute_url }}">← {{ plan }}</a></p>
-<h1>{% if form.instance.pk %}Edit {{ kind }}{% else %}Add {{ kind }}{% endif %}</h1>
+<h1>{% if object %}Edit {{ kind }}{% else %}Add {{ kind }}{% endif %}</h1>
 <form method="post">{% csrf_token %}
   {{ form.as_p }}
   {% if brackets %}
@@ -14,17 +13,11 @@
     <tbody>{% for row in brackets %}<tr>
       <td>{{ row.id }}{{ row.over }}{{ row.over.errors }}</td>
       <td>{{ row.rate_percent }}{{ row.rate_percent.errors }}</td>
-      <td>{% if row.instance.pk %}{{ row.DELETE }}{% endif %}</td></tr>{% endfor %}</tbody>
+      <td>{% if not row.empty_permitted %}{{ row.DELETE }}{% endif %}</td></tr>{% endfor %}</tbody>
   </table></div>
   {% endif %}
   <div class="actions"><button class="primary">Save</button>
-  {% if form.instance.pk %}<a class="button" href="delete/">Delete</a>{% endif %}</div>
+  {% if object %}<a class="button" href="delete/">Delete</a>{% endif %}</div>
 </form>
-{% if result %}
-<h2>Names you can use in a formula</h2>
-<p class="note">Combine these with + - * / ( ) min() and max(). For example, half of what is left of a pension after federal tax: <code>(pension.gross - pension.federal_tax) / 2</code></p>
-<div class="scroll"><table><tbody>
-  {% for name, value in result.names.items %}<tr><td><code>{{ name }}</code></td>{% include "plans/includes/amount.html" %}</tr>{% endfor %}
-</tbody></table></div>
-{% endif %}
+{% include "plans/includes/formula_names.html" %}
 {% endblock %}

@@ -7,7 +7,7 @@ from decimal import Decimal
 from engine.formulas import Formula, resolve
 from engine.taxes import attributed_tax
 
-from .models import Basis, Category, Expense, Income, Plan, Tax, TaxMethod
+from .models import Basis, Expense, Income, Plan, Tax, TaxMethod
 
 ZERO = Decimal(0)
 MONTHS = 12
@@ -153,12 +153,12 @@ def calculate(plan: Plan) -> Result:
 
     basis_amount = gross if plan.basis == Basis.GROSS else gross - total_tax
     buckets = []
-    for category in Category:
+    for category, label in plan.category_choices():
         percent = getattr(plan, f"{category}_percent")
         buckets.append(
             Bucket(
-                key=category.value,
-                label=category.label,
+                key=category,
+                label=label,
                 percent=percent,
                 target=basis_amount * percent / 100,
                 lines=[ExpenseLine(e, amounts[e.key]) for e in expenses if e.category == category],

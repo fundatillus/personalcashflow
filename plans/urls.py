@@ -13,6 +13,7 @@ urlpatterns = [
     path("plans/<int:pk>/simulate/", views.plan_simulate, name="simulate"),
     path("plans/<int:pk>/compare/", views.PlanCompare.as_view(), name="compare"),
     path("plans/<int:pk>/apply/", views.plan_apply, name="apply"),
+    path("plans/<int:plan_pk>/expenses/", views.ExpenseBulk.as_view(), name="expense_bulk"),
 ]
 for kind, create, update, delete in [
     ("tax", views.TaxCreate, views.TaxUpdate, views.TaxDelete),

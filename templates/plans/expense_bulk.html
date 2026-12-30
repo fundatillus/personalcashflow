@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block content %}
+<p><a href="{{ plan.get_absolute_url }}#expenses">← {{ plan }}</a></p>
+<h1>Add or edit expenses</h1>
+<p class="note">Give each expense an amount or a formula. Everything is saved together, so if one row has a problem, nothing changes until it's fixed.</p>
+{% if problem %}<p class="errorlist" role="alert">{{ problem }}</p>{% elif formset.total_error_count %}<p class="errorlist" role="alert">Nothing was saved. Please fix the rows marked below.</p>{% endif %}
+<form method="post" class="grid">{% csrf_token %}{{ formset.management_form }}{{ formset.non_form_errors }}
+  <h2>New</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Name</th><th>Category</th><th>Amount</th><th>Frequency</th><th>or formula (monthly)</th></tr></thead>
+    <tbody>{% for row in formset.extra_forms %}<tr>
+      <td>{{ row.id }}{{ row.name }}{{ row.name.errors }}{{ row.id.errors }}{{ row.non_field_errors }}</td>
+      <td>{{ row.category }}{{ row.category.errors }}</td>
+      <td class="amount">{{ row.amount }}{{ row.amount.errors }}</td>
+      <td>{{ row.frequency }}{{ row.frequency.errors }}</td>
+      <td class="formula">{{ row.formula }}{{ row.formula.errors }}</td>
+      </tr>{% endfor %}</tbody>
+  </table></div>
+  <p class="note">Blank rows are ignored. Choose "Save and add more" to get more rows.</p>
+  {% if formset.initial_forms %}
+  <h2>Current</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Name</th><th>Category</th><th>Amount</th><th>Frequency</th><th>or formula (monthly)</th><th>Remove</th><th></th></tr></thead>
+    <tbody>{% for row in formset.initial_forms %}<tr>
+      <td>{{ row.id }}{{ row.name }}{{ row.name.errors }}{{ row.id.errors }}{{ row.non_field_errors }}</td>
+      <td>{{ row.category }}{{ row.category.errors }}</td>
+      <td class="amount">{{ row.amount }}{{ row.amount.errors }}</td>
+      <td>{{ row.frequency }}{{ row.frequency.errors }}</td>
+      <td class="formula">{{ row.formula }}{{ row.formula.errors }}</td>
+      <td>{{ row.DELETE }}</td>
+      <td>{% if row.instance.pk %}<a href="{% url 'plans:expense_update' plan.pk row.instance.pk %}" aria-label="More options for {{ row.instance.name }}">More</a>{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  <p class="note">"More" has the formula name and tax method. Renaming an expense here doesn't change its name in formulas.</p>
+  {% endif %}
+  <div class="actions"><button class="primary">Save</button><button name="more" value="1">Save and add more</button><a class="button" href="{{ plan.get_absolute_url }}#expenses">Cancel</a></div>
+</form>
+{% include "plans/includes/formula_names.html" %}
+{% endblock %}

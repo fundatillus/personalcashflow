@@ -13,5 +13,7 @@ __pycache__/
 *.py[cod]
 /staticfiles/
 .ruff_cache/
+.coverage*
+htmlcov/
 .DS_Store
 .claude/settings.local.json

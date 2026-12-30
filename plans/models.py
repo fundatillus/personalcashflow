@@ -63,6 +63,9 @@ class Plan(OwnedModel):
     year = models.PositiveSmallIntegerField(
         validators=[MinValueValidator(1900), MaxValueValidator(2200)]
     )
+    needs_label = models.CharField("needs category name", max_length=40, default="Needs")
+    wants_label = models.CharField("wants category name", max_length=40, default="Wants")
+    savings_label = models.CharField("savings category name", max_length=40, default="Savings")
     needs_percent = models.DecimalField(
         max_digits=5, decimal_places=2, default=Decimal(50), validators=PERCENT
     )
@@ -104,7 +107,7 @@ class Plan(OwnedModel):
             models.CheckConstraint(
                 condition=Q(needs_percent=100 - F("wants_percent") - F("savings_percent")),
                 name="plan_percentages_total_100",
-                violation_error_message="Needs, wants and savings must add up to 100.",
+                violation_error_message="The three percentages must add up to 100.",
             ),
         ]
 
@@ -126,6 +129,10 @@ class Plan(OwnedModel):
             .exists()
         ):
             raise ValidationError("You already have a plan with this name for that year.")
+
+    def category_choices(self):
+        """Category values with this plan's own names for them."""
+        return [(c.value, getattr(self, f"{c}_label")) for c in Category]
 
     def touch(self):
         """Record a change to this plan's contents."""
@@ -160,6 +167,11 @@ class Tax(PlanItem):
         validators=[MinValueValidator(0)],
         help_text="Yearly amount taken off before the brackets apply. Use 0 for none.",
     )
+    apply_deduction = models.BooleanField(
+        "apply the standard deduction",
+        default=True,
+        help_text="Turn off to estimate high on purpose and set aside extra.",
+    )
 
     class Meta:
         ordering = ["pk"]
@@ -170,7 +182,7 @@ class Tax(PlanItem):
         brackets = sorted(self.brackets.all(), key=lambda b: b.over)
         return TaxSchedule(
             tuple(Bracket(b.over, b.rate_percent / 100) for b in brackets),
-            self.standard_deduction,
+            self.standard_deduction if self.apply_deduction else Decimal(0),
         )
 
 

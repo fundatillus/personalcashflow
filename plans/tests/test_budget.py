@@ -99,6 +99,13 @@ class CalculationTests(BudgetTestCase):
         self.assertEqual(result.tax_due_annual, D(4800))
         self.assertEqual(result.tax_due_quarterly, D(1200))
 
+    def test_standard_deduction_can_be_turned_off(self):
+        self.federal.apply_deduction = False
+        self.federal.save()
+        # 60,000 with no deduction -> 2,400 + 7,200
+        self.assertEqual(calculate(self.plan).taxes[0].annual, D(9600))
+        self.assertContains(self.client.get(self.url("detail")), "Standard deduction off")
+
     def test_empty_plan(self):
         empty = Plan.objects.create(owner=self.user, name="Empty", year=2027)
         self.assertEqual(calculate(empty).left_over, 0)
@@ -137,7 +144,7 @@ class ScreenTests(BudgetTestCase):
         tax = Tax.objects.get(key="local")
         self.assertEqual(tax.schedule().tax(D(10000)), D(175))
         first, second = tax.brackets.all()
-        data = {"name": "Local", "key": "local", "standard_deduction": 100}
+        data = {"name": "Local", "key": "local", "standard_deduction": 100, "apply_deduction": "on"}
         data |= self.brackets((0, 3), (5000, 2), initial=2)
         data |= {
             "brackets-0-id": first.pk,
@@ -153,6 +160,9 @@ class ScreenTests(BudgetTestCase):
             data = {"name": "Bad", "standard_deduction": 0} | self.brackets(*rows)
             response = self.client.post(self.url("tax_create"), data)
             self.assertContains(response, "must start at 0")
+        data = {"name": "Bad", "standard_deduction": 0} | self.brackets((0, 101))
+        response = self.client.post(self.url("tax_create"), data)
+        self.assertContains(response, "less than or equal to 100")
         self.assertFalse(Tax.objects.filter(name="Bad").exists())
 
     def test_formula_errors_are_shown_and_nothing_is_saved(self):
@@ -183,12 +193,166 @@ class ScreenTests(BudgetTestCase):
         self.client.post(self.url("income_delete", self.plan.pk, self.benefit.pk))
         self.assertFalse(Income.objects.filter(pk=self.benefit.pk).exists())
 
+    def test_custom_formula_names(self):
+        self.expense("Rent", D(1))
+        for key, message in [
+            ("2nd", "Start with a letter"),
+            ("a-b", "Start with a letter"),
+            ("income", "reserved"),
+            ("class", "reserved"),
+            ("rent", "already used"),
+        ]:
+            with self.subTest(key=key):
+                data = self.expense_data(amount=1, key=key)
+                self.assertContains(self.client.post(self.url("expense_create"), data), message)
+        self.client.post(self.url("expense_create"), self.expense_data(amount=1, key="Gift"))
+        self.assertTrue(Expense.objects.filter(name="Tithe", key="gift").exists())
+
+    def test_a_broken_plan_can_still_be_opened_and_compared(self):
+        simulation = Plan.objects.create(owner=self.user, name="S", year=2027, draft_of=self.plan)
+        self.expense("Broken", "missing + 1")
+        for url in (self.url("detail"), self.url("compare", simulation.pk)):
+            self.assertContains(self.client.get(url), "Unknown name: missing")
+
+    def test_bracket_label(self):
+        self.assertEqual(str(self.federal.brackets.first()), "10.000% over 0.00")
+
     def test_keys_are_generated_safely(self):
         self.assertEqual(make_key("Car & Fuel", {"car_fuel"}), "car_fuel_2")
         self.assertEqual(make_key("401k", set()), "item_401k")
         self.assertEqual(make_key("Class", set()), "item_class")
         self.assertEqual(make_key("Income", set()), "item_income")
         self.assertEqual(make_key("🎁", set()), "item")
+
+
+class SortingTests(BudgetTestCase):
+    def order(self, query=""):
+        result = self.client.get(self.url("detail") + query).context["result"]
+        return (
+            [line.income.key for line in result.incomes],
+            [line.tax.key for line in result.taxes],
+            [line.expense.key for line in result.buckets[0].lines],
+        )
+
+    def test_sorts_each_table_and_remembers(self):
+        self.expense("Rent", D(900))
+        self.expense("apples", D(50))
+        self.expense("Zoo", D(100))
+        self.assertEqual(self.order("?sort_income=name")[0], ["benefit", "pension", "salary"])
+        self.assertEqual(self.order("?sort_income=-net")[0], ["pension", "salary", "benefit"])
+        self.assertEqual(self.order("?sort_tax=amount")[1], ["state", "federal"])
+        self.assertEqual(self.order("?sort_expense=name")[2], ["apples", "rent", "zoo"])
+        self.assertEqual(self.order("?sort_expense=-amount")[2], ["rent", "zoo", "apples"])
+        self.assertEqual(
+            self.order(),
+            (["pension", "salary", "benefit"], ["state", "federal"], ["rent", "zoo", "apples"]),
+        )
+
+    def test_headers_toggle_direction(self):
+        page = self.client.get(self.url("detail") + "?sort_income=-gross")
+        self.assertContains(page, 'aria-sort="descending"', count=1)
+        self.assertContains(page, 'href="?sort_income=gross#income"')
+
+    def test_unknown_columns_are_ignored(self):
+        for value in ("nope", "-", "--name", "__class__"):
+            self.assertEqual(self.order(f"?sort_income={value}")[0][0], "pension")
+
+
+class BulkExpenseTests(BudgetTestCase):
+    def setUp(self):
+        super().setUp()
+        self.rent = self.expense("Rent", D(1000))
+        self.fun = self.expense("Fun", D(100), category="wants")
+
+    def save(self, existing=(), new=(), **extra):
+        data = {"form-INITIAL_FORMS": len(existing), "form-TOTAL_FORMS": len(existing) + len(new)}
+        for i, row in enumerate([*existing, *new]):
+            row = {"category": "needs", "frequency": 12} | row
+            data |= {f"form-{i}-{field}": value for field, value in row.items()}
+        return self.client.post(self.url("expense_bulk"), data | extra)
+
+    def row(self, expense, **changes):
+        fields = ("name", "category", "amount", "frequency", "formula")
+        values = {f: getattr(expense, f) for f in fields if getattr(expense, f) is not None}
+        return {"id": expense.pk} | values | changes
+
+    def test_add_edit_and_remove_together(self):
+        response = self.save(
+            existing=[self.row(self.rent, amount=1200), self.row(self.fun, DELETE="on")],
+            new=[
+                {"name": "Gas", "amount": 40},
+                {"name": "Gas", "amount": 60},
+                {"name": "Tithe", "formula": "(gas + gas_2) / 10", "category": "savings"},
+                {"category": "wants"},
+                {},
+            ],
+        )
+        self.assertRedirects(response, self.url("detail") + "#expenses")
+        self.assertEqual(
+            set(self.plan.expenses.values_list("key", flat=True)), {"rent", "gas", "gas_2", "tithe"}
+        )
+        self.assertEqual(self.amounts()["rent"], 1200)
+        self.assertEqual(self.amounts()["tithe"], 10)
+
+    def test_one_bad_row_saves_nothing(self):
+        for new, message in [
+            ({"name": "Bad"}, "either an amount or a formula"),
+            ({"amount": 5}, "This field is required"),
+            ({"name": "Bad", "formula": "2 ** 3"}, "are allowed"),
+            ({"name": "Bad", "formula": "missing + 1"}, "Unknown name: missing"),
+            ({"name": "Bad", "formula": "bad + 1"}, "Circular reference"),
+            ({"name": "Bad", "amount": 5, "category": ""}, "This field is required"),
+        ]:
+            with self.subTest(new=new):
+                good = {"name": "Good", "amount": 5}
+                response = self.save([self.row(self.rent, amount=1)], [good, new])
+                self.assertContains(response, message)
+                self.assertContains(response, 'value="Good"')
+                self.assertEqual(self.plan.expenses.count(), 2)
+                self.assertEqual(self.amounts()["rent"], 1000)
+
+    def test_cannot_remove_an_expense_a_formula_uses(self):
+        self.expense("Half", "rent / 2")
+        response = self.save([self.row(self.rent, DELETE="on")])
+        self.assertContains(response, "Unknown name: rent")
+        self.assertTrue(self.plan.expenses.filter(key="rent").exists())
+
+    def test_keeps_settings_that_are_not_shown(self):
+        self.rent.tax_method = "marginal"
+        self.rent.save()
+        self.save([self.row(self.rent, name="Mortgage")])
+        self.rent.refresh_from_db()
+        self.assertEqual(
+            (self.rent.name, self.rent.key, self.rent.tax_method), ("Mortgage", "rent", "marginal")
+        )
+
+    def test_add_more_and_prefilled_category(self):
+        response = self.save(new=[{"name": "Gas", "amount": 40}], more="1")
+        self.assertRedirects(response, self.url("expense_bulk"))
+        page = self.client.get(self.url("expense_bulk") + "?category=wants")
+        self.assertEqual(page.context["formset"].extra_forms[0]["category"].value(), "wants")
+        self.assertEqual(
+            self.client.get(self.url("expense_bulk") + "?category=zzz").status_code, 200
+        )
+
+    def test_other_users_are_kept_out(self):
+        sam = User.objects.create_user("sam", password="x")
+        own = Plan.objects.create(owner=sam, name="Own", year=2027)
+        self.client.force_login(sam)
+        self.assertEqual(self.client.get(self.url("expense_bulk")).status_code, 404)
+        self.assertEqual(self.save([self.row(self.rent, amount=1)]).status_code, 404)
+        # Sam's own plan, but the row points at someone else's expense
+        self.plan = own
+        for changes in ({"amount": 1}, {"DELETE": "on"}):
+            self.save([self.row(self.rent, **changes)])
+        self.rent.refresh_from_db()
+        self.assertEqual((self.rent.amount, own.expenses.count()), (1000, 0))
+
+    def test_failed_create_is_still_a_create_page(self):
+        data = {"name": "X", "category": "needs", "frequency": 12, "tax_method": "average"}
+        page = self.client.post(self.url("expense_create"), data | {"formula": "x + 1"})
+        self.assertContains(page, "Add expense")
+        self.assertNotContains(page, 'href="delete/"')
 
 
 class SimulationTests(BudgetTestCase):
@@ -205,6 +369,8 @@ class SimulationTests(BudgetTestCase):
         simulation = self.simulate()
         self.assertEqual(self.amounts(simulation), self.amounts())
         simulation.expenses.filter(key="rent").update(amount=1500)
+        simulation.taxes.filter(key="federal").update(apply_deduction=False)
+        Plan.objects.filter(pk=simulation.pk).update(needs_label="Fixed")
         simulation.taxes.get(key="state").brackets.update(rate_percent=10)
         self.assertEqual(self.amounts()["rent"], 1000)
         self.assertEqual(self.amounts()["tithe"], 200)
@@ -216,6 +382,8 @@ class SimulationTests(BudgetTestCase):
         self.client.post(self.url("apply", simulation.pk))
         self.plan.refresh_from_db()
         self.assertEqual(self.plan.name, "Base")
+        self.assertEqual(self.plan.needs_label, "Fixed")
+        self.assertFalse(self.plan.taxes.get(key="federal").apply_deduction)
         self.assertEqual(self.amounts()["rent"], 1500)
         self.assertEqual(self.amounts()["tithe"], 400)
         self.assertEqual(Plan.objects.count(), 1)

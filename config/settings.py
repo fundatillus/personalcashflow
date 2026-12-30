@@ -161,9 +161,7 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 WHITENOISE_USE_FINDERS = True
 
 
-# Email
-# https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
-
+# This app sends no email. Printing it to the console means nothing can leave by accident.
 MAILERS = {
     "default": {
         "BACKEND": "django.core.mail.backends.console.EmailBackend",
@@ -175,3 +173,20 @@ AUTH_USER_MODEL = "accounts.User"
 LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "plans:list"
 LOGOUT_REDIRECT_URL = "login"
+AUTHENTICATION_BACKENDS = ["accounts.backends.ThrottledModelBackend"]
+
+# Failed logins are counted here. The limit is high so a flood of made-up usernames
+# cannot push real counts out.
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "OPTIONS": {"MAX_ENTRIES": 10000},
+    }
+}
+
+SILENCED_SYSTEM_CHECKS = [
+    "mail.E001",  # No email is sent; see MAILERS.
+    "security.W005",  # HSTS for subdomains is the domain owner's decision, not ours.
+    "security.W021",  # The same goes for HSTS preloading.
+    "security.W008",  # The HTTPS proxy in front of the app does the redirecting.
+]

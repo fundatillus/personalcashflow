@@ -6,5 +6,10 @@ staticfiles
 .env*
 *.sqlite3*
 *.xlsx
+*.xls
+*.ods
 *.csv
 .claude
+.coverage*
+htmlcov
+.github

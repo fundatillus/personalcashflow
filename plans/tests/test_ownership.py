@@ -9,6 +9,9 @@ from plans.models import Plan
 FORM = {
     "name": "Base",
     "year": 2027,
+    "needs_label": "Needs",
+    "wants_label": "Wants",
+    "savings_label": "Savings",
     "needs_percent": 50,
     "wants_percent": 30,
     "savings_percent": 20,
@@ -71,6 +74,18 @@ class PlanFormTests(TestCase):
         self.assertContains(response, "must add up to 100.")
         with self.assertRaises(IntegrityError), transaction.atomic():
             Plan.objects.create(owner=self.user, name="Bad", year=2027, needs_percent=60)
+
+    def test_category_names(self):
+        labels = {"needs_label": "Fixed", "wants_label": "Fun", "savings_label": "Future"}
+        self.client.post(reverse("plans:create"), FORM | labels)
+        plan = Plan.objects.get()
+        self.assertContains(self.client.get(plan.get_absolute_url()), "Fun (30%)")
+        form = self.client.get(reverse("plans:expense_create", args=[plan.pk]))
+        self.assertContains(form, '<option value="needs">Fixed</option>', html=True)
+        response = self.client.post(
+            reverse("plans:create"), FORM | {"name": "B", "needs_label": "wants"}
+        )
+        self.assertContains(response, "Give each category a different name")
 
     def test_custom_split_and_duplicate_name(self):
         split = {"needs_percent": "33.33", "wants_percent": "33.33", "savings_percent": "33.34"}

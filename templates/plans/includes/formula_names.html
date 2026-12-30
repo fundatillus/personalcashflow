@@ -1,0 +1,7 @@
+{% load money %}{% if result %}
+<h2>Names you can use in a formula</h2>
+<p class="note">Combine these with + - * / ( ) min() and max(). For example, half of what is left of a pension after federal tax: <code>(pension.gross - pension.federal_tax) / 2</code></p>
+<div class="scroll"><table><tbody>
+  {% for name, value in result.names.items %}<tr><td><code>{{ name }}</code></td>{% include "plans/includes/amount.html" %}</tr>{% endfor %}
+</tbody></table></div>
+{% endif %}
