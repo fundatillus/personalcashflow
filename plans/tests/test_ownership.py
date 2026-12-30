@@ -54,6 +54,13 @@ class OwnershipTests(TestCase):
         self.client.post(reverse("plans:delete", args=[self.plan.pk]))
         self.assertFalse(Plan.objects.exists())
 
+    def test_settings_and_delete_pages_link_back(self):
+        self.client.force_login(self.sam)
+        for name in ("update", "delete"):
+            page = self.client.get(reverse(f"plans:{name}", args=[self.plan.pk]))
+            self.assertContains(page, f'href="{self.plan.get_absolute_url()}"')
+        self.assertContains(self.client.get(reverse("plans:create")), "← Your plans")
+
     def test_owner_cannot_be_forged(self):
         self.client.force_login(self.alex)
         self.client.post(reverse("plans:create"), FORM | {"owner": self.sam.pk})

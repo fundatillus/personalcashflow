@@ -1,5 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
-<h1>{% if form.instance.pk %}Edit {{ form.instance }}{% else %}New plan{% endif %}</h1>
-<form method="post">{% csrf_token %}{{ form.as_p }}<button>Save</button></form>
+<p>{% if object %}<a href="{{ object.get_absolute_url }}">← Back to plan</a>{% else %}<a href="{% url 'plans:list' %}">← Your plans</a>{% endif %}</p>
+<h1>{% if object %}Plan settings{% else %}New plan{% endif %}</h1>
+<form method="post">{% csrf_token %}{{ form.as_p }}
+  <div class="actions"><button class="primary">Save</button></div></form>
 {% endblock %}

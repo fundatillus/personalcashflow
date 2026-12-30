@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>Delete {{ plan }}?</h1>
-<form method="post">{% csrf_token %}{{ form.as_p }}<button>Delete permanently</button></form>
+<form method="post">{% csrf_token %}{{ form.as_p }}
+  <div class="actions"><button>Delete permanently</button><a class="button" href="{{ plan.get_absolute_url }}">Cancel</a></div></form>
 {% endblock %}
