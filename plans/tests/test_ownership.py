@@ -12,6 +12,7 @@ FORM = {
     "needs_percent": 50,
     "wants_percent": 30,
     "savings_percent": 20,
+    "basis": "net",
 }
 
 

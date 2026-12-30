@@ -53,15 +53,10 @@ class Attribution(StrEnum):
     STANDALONE = "standalone"  # as if this stream were the only income
     AVERAGE = "average"  # its proportional share of the whole bill
     MARGINAL = "marginal"  # the extra tax caused by adding it last
-    FLAT = "flat"  # a rate the user supplies
 
 
 def attributed_tax(
-    schedule: TaxSchedule,
-    stream: Decimal,
-    total_income: Decimal,
-    method: Attribution,
-    flat_rate: Decimal | None = None,
+    schedule: TaxSchedule, stream: Decimal, total_income: Decimal, method: Attribution
 ) -> Decimal:
     """Tax on ``stream``, which is part of ``total_income`` taxed by ``schedule``."""
     if not 0 <= stream <= total_income:
@@ -73,8 +68,4 @@ def attributed_tax(
             return schedule.tax(total_income) * stream / total_income if total_income else ZERO
         case Attribution.MARGINAL:
             return schedule.tax(total_income) - schedule.tax(total_income - stream)
-        case Attribution.FLAT:
-            if flat_rate is None or not 0 <= flat_rate <= 1:
-                raise ValueError("A flat rate between 0 and 1 is required.")
-            return stream * flat_rate
     raise ValueError(f"Unknown method: {method}")

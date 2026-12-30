@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% load money %}
+{% block content %}
+<h1>{{ plan.name }} compared with {{ original }}</h1>
+{% if outdated %}<p class="banner"><strong>{{ original }} has changed since this simulation began.</strong> Applying it will overwrite those changes.</p>{% endif %}
+{% if error %}<p class="errorlist">{{ error }}</p>{% else %}
+<div class="scroll"><table>
+  <thead><tr><th>Monthly</th><th class="num">Saved plan</th><th class="num">Simulation</th><th class="num">Change</th></tr></thead>
+  {% regroup rows by group as groups %}{% for group in groups %}
+  <tbody><tr><th class="group" colspan="4">{{ group.grouper }}</th></tr>
+  {% for row in group.list %}<tr><th>{{ row.label }}</th>
+    {% include "plans/includes/amount.html" with value=row.before %}
+    {% include "plans/includes/amount.html" with value=row.after %}
+    <td class="num">{{ row.change|money }}</td></tr>{% endfor %}</tbody>
+  {% endfor %}
+</table></div>{% endif %}
+<div class="actions">
+  <form method="post" action="{% url 'plans:apply' plan.pk %}">{% csrf_token %}<button class="primary">Apply to {{ original }}</button></form>
+  <a class="button" href="{{ plan.get_absolute_url }}">Keep editing</a>
+  <a class="button" href="{% url 'plans:delete' plan.pk %}">Discard</a>
+</div>
+{% endblock %}

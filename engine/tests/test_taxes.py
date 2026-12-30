@@ -46,11 +46,5 @@ class AttributionTests(TestCase):
             with self.subTest(method=method):
                 self.assertEqual(attributed_tax(SCHEDULE, D(40000), D(100000), method), D(expected))
 
-    def test_flat_rate(self):
-        tax = attributed_tax(SCHEDULE, D(40000), D(40000), Attribution.FLAT, D("0.15"))
-        self.assertEqual(tax, D(6000))
-        with self.assertRaises(ValueError):
-            attributed_tax(SCHEDULE, D(40000), D(40000), Attribution.FLAT)
-
     def test_zero_income(self):
         self.assertEqual(attributed_tax(SCHEDULE, D(0), D(0), Attribution.AVERAGE), 0)

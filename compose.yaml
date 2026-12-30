@@ -1,0 +1,17 @@
+services:
+  app:
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000" # this machine only
+    volumes:
+      - data:/data
+    environment:
+      PCF_ALLOW_SIGNUP: ${PCF_ALLOW_SIGNUP:-0}
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+volumes:
+  data:

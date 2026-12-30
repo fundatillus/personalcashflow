@@ -7,11 +7,15 @@ explicitly allowed below is rejected.
 
 import ast
 import operator
+from collections import ChainMap
 from collections.abc import Mapping
 from decimal import Decimal, DecimalException
 from graphlib import CycleError, TopologicalSorter
 
+from engine.taxes import to_cents
+
 MAX_LENGTH = 500
+MAX_RESULT = Decimal(10) ** 12
 BINARY = {
     ast.Add: operator.add,
     ast.Sub: operator.sub,
@@ -95,8 +99,17 @@ def _name(node: ast.AST) -> str:
     raise FormulaError("Names look like rent or pension.gross.")
 
 
-def resolve(formulas: Mapping[str, Formula], inputs: Mapping[str, Decimal]) -> dict[str, Decimal]:
-    """Evaluate formulas that may refer to inputs and to each other, in any order."""
+def resolve(
+    formulas: Mapping[str, Formula],
+    inputs: Mapping[str, Decimal],
+    overrides: Mapping[str, Mapping[str, Decimal]] | None = None,
+) -> dict[str, Decimal]:
+    """Evaluate formulas that may refer to inputs and to each other, in any order.
+
+    ``overrides`` gives a single formula its own version of some inputs. Results are
+    rounded to cents before other formulas use them, so shown amounts always add up.
+    """
+    overrides = overrides or {}
     if clash := formulas.keys() & inputs.keys():
         raise FormulaError(f"Name used twice: {min(clash)}")
     graph = {name: formula.names & formulas.keys() for name, formula in formulas.items()}
@@ -106,5 +119,11 @@ def resolve(formulas: Mapping[str, Formula], inputs: Mapping[str, Decimal]) -> d
         raise FormulaError("Circular reference: " + " → ".join(error.args[1])) from None
     values = dict(inputs)
     for name in order:
-        values[name] = formulas[name].evaluate(values)
+        try:
+            result = formulas[name].evaluate(ChainMap(overrides.get(name, {}), values))
+        except FormulaError as error:
+            raise FormulaError(f"{name}: {error}") from None
+        if abs(result) > MAX_RESULT:
+            raise FormulaError(f"{name}: The result is too large.")
+        values[name] = to_cents(result)
     return {name: values[name] for name in formulas}

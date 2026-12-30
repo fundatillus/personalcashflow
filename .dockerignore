@@ -1,0 +1,10 @@
+.git
+.venv
+data
+staticfiles
+**/__pycache__
+.env*
+*.sqlite3*
+*.xlsx
+*.csv
+.claude

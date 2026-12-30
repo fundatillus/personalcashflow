@@ -1,10 +1,101 @@
 {% extends "base.html" %}
+{% load money %}
+{% block title %}{{ plan }}{% endblock %}
 {% block content %}
-<h1>{{ plan }}</h1>
-<ul>
-  <li>Needs: {{ plan.needs_percent }}%</li>
-  <li>Wants: {{ plan.wants_percent }}%</li>
-  <li>Savings: {{ plan.savings_percent }}%</li>
-</ul>
-<p><a href="{% url 'plans:update' plan.pk %}">Edit</a> · <a href="{% url 'plans:delete' plan.pk %}">Delete</a></p>
+{% if plan.draft_of %}
+<div class="banner">
+  <p><strong>Simulation.</strong> Changes here don't affect {{ plan.draft_of }} until you apply them.</p>
+  <a class="button" href="{% url 'plans:compare' plan.pk %}">Compare and apply</a>
+</div>
+{% endif %}
+<header class="title">
+  <h1>{{ plan }}</h1>
+  <div class="actions">
+    <a class="button" href="{% url 'plans:update' plan.pk %}">Settings</a>
+    {% if not plan.draft_of %}
+    <form method="post" action="{% url 'plans:simulate' plan.pk %}">{% csrf_token %}<button>Simulate changes</button></form>
+    <form method="post" action="{% url 'plans:copy' plan.pk %}">{% csrf_token %}<button>Copy to {{ plan.year|add:1 }}</button></form>
+    {% endif %}
+    <a class="button" href="{% url 'plans:delete' plan.pk %}">{% if plan.draft_of %}Discard{% else %}Delete{% endif %}</a>
+  </div>
+</header>
+
+{% if error %}<p class="errorlist">This plan can't be calculated. {{ error }}</p>{% endif %}
+{% if result.hint %}<p class="banner">{{ result.hint }}</p>{% endif %}
+
+{% if result %}
+<dl class="summary">
+  <div><dt>Income before taxes</dt><dd>{{ result.gross|money }}</dd></div>
+  <div><dt>Estimated taxes</dt><dd>{{ result.tax|money }}</dd></div>
+  <div><dt>Expenses</dt><dd>{{ result.expenses|money }}</dd></div>
+  <div><dt>Left over</dt><dd{% if result.left_over < 0 %} class="negative"{% endif %}>{{ result.left_over|money }}</dd></div>
+</dl>
+<p class="note">All amounts are monthly unless marked otherwise.</p>
+
+<h2>Needs, wants and savings</h2>
+<div class="scroll"><table>
+  <thead><tr><th>Category</th><th class="num">Target</th><th class="num">Planned</th><th class="num">Remaining</th></tr></thead>
+  <tbody>
+  {% for bucket in result.buckets %}
+    <tr><th>{{ bucket.label }} ({{ bucket.percent|floatformat:"-2" }}%)</th>
+      {% include "plans/includes/amount.html" with value=bucket.target %}
+      {% include "plans/includes/amount.html" with value=bucket.actual %}
+      {% include "plans/includes/amount.html" with value=bucket.flex %}</tr>
+  {% endfor %}
+  </tbody>
+  <tfoot><tr><th>Total</th>
+    {% include "plans/includes/amount.html" with value=result.basis_amount %}
+    {% include "plans/includes/amount.html" with value=result.expenses %}
+    {% include "plans/includes/amount.html" with value=result.left_over %}</tr></tfoot>
+</table></div>
+
+<h2>Income</h2>
+<div class="scroll"><table>
+  <thead><tr><th>Source</th><th>Taxes</th><th class="num">Before taxes</th><th class="num">Tax</th><th class="num">After taxes</th></tr></thead>
+  <tbody>
+  {% for line in result.incomes %}
+    <tr><th><a href="{% url 'plans:income_update' plan.pk line.income.pk %}">{{ line.income }}</a></th>
+      <td>{{ line.income.taxes.all|join:", "|default:"Not taxed" }}</td>
+      {% include "plans/includes/amount.html" with value=line.gross %}
+      {% include "plans/includes/amount.html" with value=line.tax %}
+      {% include "plans/includes/amount.html" with value=line.net %}</tr>
+  {% empty %}<tr><td colspan="5">No income yet. Add your taxes first so you can pick which ones apply.</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+<p><a href="{% url 'plans:income_create' plan.pk %}">Add income</a></p>
+
+<h2>Taxes</h2>
+<div class="scroll"><table>
+  <thead><tr><th>Tax</th><th class="num">Income it covers (yearly)</th><th class="num">Yearly tax</th><th class="num">Monthly tax</th></tr></thead>
+  <tbody>
+  {% for line in result.taxes %}
+    <tr><th><a href="{% url 'plans:tax_update' plan.pk line.tax.pk %}">{{ line.tax }}</a></th>
+      {% include "plans/includes/amount.html" with value=line.taxed_income %}
+      {% include "plans/includes/amount.html" with value=line.annual %}
+      {% include "plans/includes/amount.html" with value=line.monthly %}</tr>
+  {% empty %}<tr><td colspan="4">No taxes yet.</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+<p><a href="{% url 'plans:tax_create' plan.pk %}">Add tax</a></p>
+{% if result.taxes %}
+<p><strong>To set aside:</strong> {{ result.tax_due_monthly|money }} a month, or {{ result.tax_due_quarterly|money }} a quarter
+  ({{ result.tax_annual|money }} estimated for the year, minus {{ result.withheld_annual|money }} withheld).</p>
+{% endif %}
+
+<h2>Expenses</h2>
+{% for bucket in result.buckets %}
+<h3>{{ bucket.label }}</h3>
+<div class="scroll"><table>
+  <tbody>
+  {% for line in bucket.lines %}
+    <tr><th><a href="{% url 'plans:expense_update' plan.pk line.expense.pk %}">{{ line.expense }}</a></th>
+      <td>{% if line.expense.formula %}<code>{{ line.expense.formula }}</code>{% endif %}</td>
+      {% include "plans/includes/amount.html" with value=line.amount %}</tr>
+  {% empty %}<tr><td>None yet.</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+<p><a href="{% url 'plans:expense_create' plan.pk %}?category={{ bucket.key }}">Add to {{ bucket.label|lower }}</a></p>
+{% endfor %}
+{% endif %}
+<p class="note">These are estimates, not tax or legal advice.</p>
 {% endblock %}

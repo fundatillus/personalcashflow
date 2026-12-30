@@ -2,12 +2,42 @@
 
 A private, self-hosted planner for income, estimated taxes and expenses.
 
-**Status:** early development. Accounts and plans work. The tax and formula engine is
-tested but not connected to the interface yet.
+## What it does
+
+- Tracks income from several sources and applies only the taxes you pick to each one.
+- Works from tax brackets and deductions **you** enter. No rates are built in.
+- Measures expenses against a 50/30/20 split, which you can change for each plan.
+- Lets an expense be a formula based on income, taxes or other expenses.
+- Simulates changes next to the saved plan before you apply them.
+- Copies a plan to the next year, so old years keep their own rates.
+- Shows how much to set aside for taxes each month and quarter.
 
 This software produces estimates, not tax or legal advice.
 
-Tax rates are never built in. You will enter and update them yourself each year.
+## Formulas
+
+Formulas use monthly amounts, numbers, `+ - * /`, parentheses, `min()` and `max()`.
+
+| Name | Meaning |
+|---|---|
+| `pension.gross`, `pension.net` | One income before and after taxes |
+| `pension.tax`, `pension.federal_tax` | All tax on that income, or one tax |
+| `income.gross`, `income.tax`, `income.net` | Totals for all income |
+| `rent` | Another expense |
+
+For example, half of ten years' worth of a twenty-year pension, after federal tax:
+
+```
+(pension.gross - pension.federal_tax) * 120 / 240 / 2
+```
+
+When several incomes share a tax, each expense chooses how to work out the tax on just one
+of them: its share of the whole bill, as if it were the only income, or the extra tax it adds.
+
+## Known limits
+
+- No tax credits, itemized deductions, or self-employment tax calculation.
+- A tax with a yearly wage cap can be entered as two brackets, the second at 0%.
 
 ## Run it
 
@@ -20,6 +50,14 @@ uv run python manage.py runserver
 
 Open http://127.0.0.1:8000/accounts/signup/ to create the first account. Sign-up then
 closes; set `PCF_ALLOW_SIGNUP=1` to let more people register.
+
+### Docker
+
+```sh
+docker compose up --build
+```
+
+This serves the app on this machine only and keeps data in a Docker volume.
 
 ## Privacy
 

@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% block content %}
-<h1>Your plans</h1>
-<ul>
-  {% for plan in plan_list %}<li><a href="{{ plan.get_absolute_url }}">{{ plan }}</a></li>
+<header class="title"><h1>Your plans</h1><a class="button" href="{% url 'plans:create' %}">New plan</a></header>
+<ul class="plans">
+  {% for plan in plan_list %}<li><a href="{{ plan.get_absolute_url }}">{{ plan }}</a>
+    {% if plan.simulations.all %}<ul>{% for sim in plan.simulations.all %}<li><a href="{{ sim.get_absolute_url }}">{{ sim.name }}</a></li>{% endfor %}</ul>{% endif %}</li>
   {% empty %}<li>No plans yet.</li>{% endfor %}
 </ul>
-<p><a href="{% url 'plans:create' %}">New plan</a></p>
 {% endblock %}
