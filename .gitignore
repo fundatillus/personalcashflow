@@ -1,0 +1,17 @@
+# Personal data: never commit
+/data/
+*.sqlite3*
+*.xlsx
+*.xls
+*.ods
+*.csv
+.env
+.env.*
+
+.venv/
+__pycache__/
+*.py[cod]
+/staticfiles/
+.ruff_cache/
+.DS_Store
+.claude/settings.local.json

@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ plan }}</h1>
+<ul>
+  <li>Needs: {{ plan.needs_percent }}%</li>
+  <li>Wants: {{ plan.wants_percent }}%</li>
+  <li>Savings: {{ plan.savings_percent }}%</li>
+</ul>
+<p><a href="{% url 'plans:update' plan.pk %}">Edit</a> · <a href="{% url 'plans:delete' plan.pk %}">Delete</a></p>
+{% endblock %}
