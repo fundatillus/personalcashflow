@@ -1,0 +1,33 @@
+# Opens pull requests into the default branch, which must be dev. Security fixes always go to
+# the default branch; they also skip the weekly schedule, the waiting period and the groups.
+version: 2
+
+updates:
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+    # Wait a week before adopting a release, in case it turns out broken or malicious.
+    cooldown:
+      default-days: 7
+    groups:
+      python-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns: ["*"]
+
+  # When this moves to a new Python version, change UV_PYTHON in ci.yml to match.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7

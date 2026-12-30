@@ -43,6 +43,17 @@ of them: its share of the whole bill, as if it were the only income, or the extr
 
 ## Run it
 
+Get the stable version from the `main` branch. The default branch, `dev`, is work in progress.
+
+```sh
+git clone -b main https://github.com/fundatillus/personalcashflow.git
+cd personalcashflow
+```
+
+Then use either uv or Docker.
+
+### uv
+
 Requires [uv](https://docs.astral.sh/uv/).
 
 ```sh
@@ -123,7 +134,7 @@ uv run coverage run manage.py test && uv run coverage report
 ```
 
 Coverage must stay at 100%. GitHub Actions runs the same checks on every push to `dev` and
-every pull request into `main`. See [AGENTS.md](AGENTS.md) for the project's rules.
+every pull request into `dev` or `main`. See [AGENTS.md](AGENTS.md) for the project's rules.
 
 ## License
 
